@@ -112,7 +112,7 @@ def load_json_if_exists(path: str) -> dict | None:
 
 
 @st.cache_data(show_spinner="Loading final PJM dataset diagnostics...")
-def load_data_diagnostics() -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
+def load_data_diagnostics() -> tuple[pd.DataFrame, pd.DataFrame, list[str], str]:
     """Load diagnostics from raw data, falling back to saved outputs for deployment."""
     try:
         merged_df = load_real_pjm_dataset_with_load()
@@ -120,7 +120,7 @@ def load_data_diagnostics() -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
         merged_df["rt_da_spread"] = merged_df["rt_lmp"] - merged_df["da_lmp"]
         feature_df = create_features(merged_df)
         feature_columns = get_feature_columns(feature_df)
-        return merged_df, feature_df, feature_columns
+        return merged_df, feature_df, feature_columns, "raw_data"
     except Exception as exc:
         logs_path = Path("outputs/walk_forward_battery_trading_logs.csv")
         predictions_path = Path("outputs/walk_forward_predictions.csv")
@@ -144,7 +144,7 @@ def load_data_diagnostics() -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
             for column in feature_df.columns
             if column.startswith("pred_") or column in {"da_lmp", "rt_lmp", "rt_da_spread"}
         ]
-        return merged_df, feature_df, feature_columns
+        return merged_df, feature_df, feature_columns, "saved_outputs"
 
 
 def warn_if_missing(path: str, label: str) -> None:
@@ -476,7 +476,8 @@ def render_battery_metrics(metrics: dict) -> None:
     hour_cols[3].metric("Trading Hours", f"{int(metrics['Trading Hours']):,}")
 
 
-merged_data, feature_data, feature_columns = load_data_diagnostics()
+merged_data, feature_data, feature_columns, diagnostics_source = load_data_diagnostics()
+published_summary = load_json_if_exists("outputs/published_project_summary.json")
 model_tuning_results = load_csv_if_exists("outputs/model_tuning_results.csv")
 best_model_params = load_json_if_exists("outputs/best_model_params.json")
 walk_forward_monthly = load_csv_if_exists("outputs/walk_forward_monthly_metrics.csv")
@@ -496,6 +497,58 @@ generation_loaded = is_loaded(merged_data, ["gas_share", "renewable_share", "the
 model_tuning_loaded = model_tuning_results is not None and best_model_params is not None
 walk_forward_loaded = walk_forward_monthly is not None and walk_forward_overall is not None and walk_forward_predictions is not None
 battery_loaded = battery_results is not None and trading_logs is not None
+use_published_summary = diagnostics_source == "saved_outputs" and published_summary is not None
+published_feature_groups = (published_summary or {}).get("feature_groups", {})
+
+market_location_display = (
+    published_summary["market_location"] if use_published_summary else "WESTERN HUB"
+)
+market_rows_display = (
+    int(published_summary["market_rows"]) if use_published_summary else len(merged_data)
+)
+feature_rows_display = (
+    int(published_summary["feature_rows"]) if use_published_summary else len(feature_data)
+)
+feature_count_display = (
+    int(published_summary["model_input_feature_count"])
+    if use_published_summary
+    else len(feature_columns)
+)
+date_start_display = (
+    published_summary["date_start"]
+    if use_published_summary
+    else str(merged_data["timestamp"].min())
+)
+date_end_display = (
+    published_summary["date_end"]
+    if use_published_summary
+    else str(merged_data["timestamp"].max())
+)
+price_features_display = (
+    bool(published_feature_groups.get("price_features"))
+    if use_published_summary
+    else lmp_loaded
+)
+load_features_display = (
+    bool(published_feature_groups.get("load_forecast_actual_load"))
+    if use_published_summary
+    else load_loaded
+)
+weather_features_display = (
+    bool(published_feature_groups.get("weather_proxy"))
+    if use_published_summary
+    else weather_loaded
+)
+gas_features_display = (
+    bool(published_feature_groups.get("henry_hub_gas"))
+    if use_published_summary
+    else gas_loaded
+)
+generation_features_display = (
+    bool(published_feature_groups.get("generation_mix"))
+    if use_published_summary
+    else generation_loaded
+)
 
 st.title("PJM DA/RT Spread Forecasting & Battery Storage Arbitrage Backtesting")
 st.write(
@@ -510,15 +563,15 @@ st.sidebar.markdown(
     f"""
 **PJM Data Miner**  
 Western Hub DA/RT LMP, load forecast, actual load, generation by fuel  
-Status: {'Loaded' if lmp_loaded and load_loaded and generation_loaded else 'Incomplete'}
+Status: {'Loaded' if price_features_display and load_features_display and generation_features_display else 'Incomplete'}
 
 **Open-Meteo**  
 Regional Western Hub weather proxy  
-Status: {'Loaded' if weather_loaded else 'Incomplete'}
+Status: {'Loaded' if weather_features_display else 'Incomplete'}
 
 **FRED / EIA**  
 Henry Hub Natural Gas Spot Price  
-Status: {'Loaded' if gas_loaded else 'Incomplete'}
+Status: {'Loaded' if gas_features_display else 'Incomplete'}
 
 **Outputs**  
 Tuning, walk-forward validation, battery backtest  
@@ -527,10 +580,13 @@ Status: {'Loaded' if model_tuning_loaded and walk_forward_loaded and battery_loa
 )
 st.sidebar.divider()
 st.sidebar.subheader("Compact Diagnostics")
-st.sidebar.write(f"Row count: {len(merged_data):,}")
-st.sidebar.write(f"Timestamp min: {merged_data['timestamp'].min()}")
-st.sidebar.write(f"Timestamp max: {merged_data['timestamp'].max()}")
-st.sidebar.write(f"Feature count: {len(feature_columns):,}")
+st.sidebar.write(f"Market rows: {market_rows_display:,}")
+st.sidebar.write(f"Feature rows: {feature_rows_display:,}")
+st.sidebar.write(f"Timestamp min: {date_start_display}")
+st.sidebar.write(f"Timestamp max: {date_end_display}")
+st.sidebar.write(f"Model input feature count: {feature_count_display:,}")
+if walk_forward_predictions is not None:
+    st.sidebar.write(f"Walk-forward prediction rows: {len(walk_forward_predictions):,}")
 
 tabs = st.tabs(
     [
@@ -549,18 +605,25 @@ with tabs[0]:
         "constructed as a regional proxy using multiple western PJM-area cities."
     )
     metric_cols = st.columns(4)
-    metric_cols[0].metric("Market Location", "WESTERN HUB")
-    metric_cols[1].metric("Hourly Rows", f"{len(merged_data):,}")
-    metric_cols[2].metric("Date Range", f"{merged_data['timestamp'].min().date()} to {merged_data['timestamp'].max().date()}")
-    metric_cols[3].metric("Feature Count", f"{len(feature_columns):,}")
+    metric_cols[0].metric("Market Location", market_location_display)
+    metric_cols[1].metric("Market Rows", f"{market_rows_display:,}")
+    metric_cols[2].metric("Feature Rows", f"{feature_rows_display:,}")
+    metric_cols[3].metric("Model Input Feature Count", f"{feature_count_display:,}")
+    st.caption(f"Published project date range: {date_start_display} to {date_end_display}")
+    if use_published_summary:
+        st.info(published_summary["note"])
+    if walk_forward_predictions is not None:
+        st.caption(f"Walk-forward prediction rows: {len(walk_forward_predictions):,}")
+
+    feature_group_col = "Included in published model" if use_published_summary else "Loaded"
 
     feature_groups = pd.DataFrame(
         [
-            {"Feature Group": "Price features", "Loaded": "yes"},
-            {"Feature Group": "Load forecast / actual load", "Loaded": "yes" if load_loaded else "no"},
-            {"Feature Group": "Weather proxy", "Loaded": "yes" if weather_loaded else "no"},
-            {"Feature Group": "Henry Hub gas", "Loaded": "yes" if gas_loaded else "no"},
-            {"Feature Group": "Generation mix", "Loaded": "yes" if generation_loaded else "no"},
+            {"Feature Group": "Price features", feature_group_col: "yes" if price_features_display else "no"},
+            {"Feature Group": "Load forecast / actual load", feature_group_col: "yes" if load_features_display else "no"},
+            {"Feature Group": "Weather proxy", feature_group_col: "yes" if weather_features_display else "no"},
+            {"Feature Group": "Henry Hub gas", feature_group_col: "yes" if gas_features_display else "no"},
+            {"Feature Group": "Generation mix", feature_group_col: "yes" if generation_features_display else "no"},
         ]
     )
     st.dataframe(feature_groups, width="stretch", hide_index=True)

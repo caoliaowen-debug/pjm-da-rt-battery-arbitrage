@@ -1,0 +1,16 @@
+{
+  "market_location": "WESTERN HUB",
+  "market_rows": 8760,
+  "feature_rows": 8736,
+  "model_input_feature_count": 57,
+  "date_start": "2025-01-01 00:00:00",
+  "date_end": "2026-01-01 00:00:00",
+  "feature_groups": {
+    "price_features": true,
+    "load_forecast_actual_load": true,
+    "weather_proxy": true,
+    "henry_hub_gas": true,
+    "generation_mix": true
+  },
+  "note": "Published dashboard uses saved outputs; raw PJM and external data are not required for viewing results."
+}
