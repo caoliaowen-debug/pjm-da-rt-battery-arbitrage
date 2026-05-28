@@ -1,0 +1,9 @@
+Model,Type,CV MAE,Holdout MAE,Holdout RMSE,Holdout Directional Accuracy,Best Params
+Naive,baseline,,23.667657811522318,45.84846464607234,64.975200305227,
+Ridge,baseline,,16.308685790386164,32.83408201401217,75.77260587561999,
+Random Forest,baseline,,15.35573274224079,32.23685083288649,73.3689431514689,
+XGBoost,baseline,,15.690950317533758,32.78352315498096,73.3689431514689,
+LightGBM,baseline,,15.81418677157488,32.84922097938992,73.33078977489508,
+Tuned Random Forest,tuned,12.747047594699783,15.601779050135445,32.243628682792064,75.58183899275086,"{""n_estimators"": 200, ""min_samples_leaf"": 5, ""max_features"": 0.5, ""max_depth"": 6}"
+Tuned XGBoost,tuned,12.804330162426984,15.209841482308965,32.115457978934735,74.74246470812666,"{""subsample"": 0.7, ""reg_lambda"": 10, ""n_estimators"": 300, ""max_depth"": 5, ""learning_rate"": 0.02, ""colsample_bytree"": 0.9}"
+Tuned LightGBM,tuned,13.147243046056323,15.57878300318242,32.114222362556944,74.32277756581458,"{""subsample"": 0.9, ""reg_lambda"": 10, ""num_leaves"": 31, ""n_estimators"": 300, ""max_depth"": 4, ""learning_rate"": 0.02, ""colsample_bytree"": 0.7}"
