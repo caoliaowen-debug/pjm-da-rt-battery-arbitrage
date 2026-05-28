@@ -835,6 +835,16 @@ with tabs[3]:
     if walk_forward_predictions is None:
         warn_if_missing("outputs/walk_forward_predictions.csv", "walk-forward predictions")
     else:
+        for state_key, default_value in {
+            "scenario_result_df": None,
+            "scenario_metrics": None,
+            "scenario_trading_log": None,
+            "scenario_model_name": None,
+            "scenario_soc_bounds": (0.10, 0.90),
+        }.items():
+            if state_key not in st.session_state:
+                st.session_state[state_key] = default_value
+
         scenario_model = st.selectbox(
             "Prediction model",
             list(PREDICTION_MODEL_COLUMNS.keys()),
@@ -872,7 +882,7 @@ with tabs[3]:
                 prediction_col = PREDICTION_MODEL_COLUMNS[scenario_model]
                 scenario_df["rt_da_spread"] = scenario_df["rt_lmp"] - scenario_df["da_lmp"]
                 scenario_df["predicted_rt_lmp"] = scenario_df["da_lmp"] + scenario_df[prediction_col]
-                st.session_state["scenario_results"] = run_battery_backtest(
+                scenario_result_df = run_battery_backtest(
                     scenario_df,
                     predicted_price_col="predicted_rt_lmp",
                     power_mw=power_mw,
@@ -886,13 +896,16 @@ with tabs[3]:
                     max_charge_hours_per_day=max_charge,
                     max_discharge_hours_per_day=max_discharge,
                 )
+                st.session_state["scenario_result_df"] = scenario_result_df
+                st.session_state["scenario_metrics"] = summarize_scenario_metrics(scenario_result_df)
+                st.session_state["scenario_trading_log"] = scenario_result_df
                 st.session_state["scenario_soc_bounds"] = (soc_min, soc_max)
-                st.session_state["scenario_model"] = scenario_model
+                st.session_state["scenario_model_name"] = scenario_model
 
-        if "scenario_results" in st.session_state:
-            scenario_results = st.session_state["scenario_results"]
-            scenario_model_name = st.session_state.get("scenario_model", scenario_model)
-            scenario_metrics = summarize_scenario_metrics(scenario_results)
+        if st.session_state.get("scenario_result_df") is not None:
+            scenario_results = st.session_state["scenario_result_df"]
+            scenario_model_name = st.session_state.get("scenario_model_name") or scenario_model
+            scenario_metrics = st.session_state["scenario_metrics"]
             render_battery_metrics(scenario_metrics)
             ts_col = "timestamp"
             st.plotly_chart(
