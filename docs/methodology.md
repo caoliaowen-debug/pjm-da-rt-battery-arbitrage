@@ -2,13 +2,21 @@
 
 ## RT-DA Spread Target
 
-The forecasting target is the hourly Real-Time minus Day-Ahead spread:
+The modeling target is the hourly Real-Time minus Day-Ahead LMP spread at PJM Western Hub:
 
 ```text
-rt_da_spread = rt_lmp - da_lmp
+RT-DA spread = Real-Time LMP - Day-Ahead LMP
 ```
 
-A positive spread means Real-Time prices exceeded Day-Ahead prices. A battery strategy can use predicted Real-Time prices or predicted spreads to rank likely charge and discharge opportunities.
+Rather than directly forecasting the outright Real-Time LMP level, this project forecasts the RT-DA spread because the Day-Ahead LMP is already known before real-time operation and provides a market-implied price benchmark. The model focuses on predicting how real-time market outcomes deviate from day-ahead expectations, which can reflect load forecast errors, weather-driven demand changes, fuel cost movements, generation mix, congestion conditions, and other real-time system uncertainties.
+
+The predicted spread is converted into a predicted Real-Time LMP:
+
+```text
+Predicted RT LMP = Day-Ahead LMP + Predicted RT-DA spread
+```
+
+This predicted Real-Time LMP is used by the battery dispatch logic to identify expected low-price charging hours and high-price discharging hours. Actual Real-Time LMP is used only after the fact to calculate realized revenue, not to make dispatch decisions. This design helps avoid look-ahead bias and keeps the backtest closer to a realistic forecasting-and-dispatch workflow.
 
 ## Leakage Control
 

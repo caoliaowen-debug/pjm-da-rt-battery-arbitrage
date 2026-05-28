@@ -26,13 +26,21 @@ Raw PJM and external data files are not included by default. The dashboard uses 
 
 ## Methodology
 
-The modeling target is the hourly spread:
+The modeling target is the hourly Real-Time minus Day-Ahead LMP spread at PJM Western Hub:
 
 ```text
 RT-DA spread = Real-Time LMP - Day-Ahead LMP
 ```
 
-The workflow loads and aligns hourly market data, creates leakage-controlled features, trains several forecasting models, evaluates them with chronological validation, and converts out-of-sample predictions into battery dispatch decisions.
+Rather than directly forecasting the outright Real-Time LMP level, this project forecasts the RT-DA spread because the Day-Ahead LMP is already known before real-time operation and provides a market-implied price benchmark. The model focuses on predicting how real-time market outcomes deviate from day-ahead expectations, which can reflect load forecast errors, weather-driven demand changes, fuel cost movements, generation mix, congestion conditions, and other real-time system uncertainties.
+
+The predicted spread is converted into a predicted Real-Time LMP:
+
+```text
+Predicted RT LMP = Day-Ahead LMP + Predicted RT-DA spread
+```
+
+This predicted Real-Time LMP is used by the battery dispatch logic to identify expected low-price charging hours and high-price discharging hours. Actual Real-Time LMP is used only after the fact to calculate realized revenue, not to make dispatch decisions. This design helps avoid look-ahead bias and keeps the backtest closer to a realistic forecasting-and-dispatch workflow.
 
 ## Feature Engineering
 
